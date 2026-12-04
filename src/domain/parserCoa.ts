@@ -95,3 +95,154 @@ export function extraerCodigosPozos(texto: string): string[] {
   }
   return out
 }
+
+export interface TokenTextoReporte {
+  tipo: 'texto'
+  texto: string
+}
+
+export interface TokenPozoReporte {
+  tipo: 'pozo'
+  /** Fragmento original tal como fue escrito en el reporte (ej. "ba-793"). */
+  original: string
+  /** Código normalizado (ej. "BA 0793", "VLG3301A"). */
+  codigo: string
+  /** Índice global de aparición (0, 1, 2, …) para anclar el scroll. */
+  ocurrenciaIdx: number
+  /** Índice de línea (0-based) donde aparece. */
+  lineaIdx: number
+}
+
+export type TokenReporte = TokenTextoReporte | TokenPozoReporte
+
+export interface LineaTokenizadaReporte {
+  lineaIdx: number
+  tokens: TokenReporte[]
+}
+
+export interface EntradaIndiceReporte {
+  /** Código normalizado ("BA 0793", "VLG3301A"). */
+  codigo: string
+  /** Índices de cada aparición en el texto (`ocurrenciaIdx`) en orden. */
+  ocurrencias: number[]
+  /** Primera línea donde se menciona (0-based). */
+  primeraLinea: number
+  /** Extracto corto de la primera línea donde aparece. */
+  contexto: string
+}
+
+export interface ResultadoTokenizarReporte {
+  lineas: LineaTokenizadaReporte[]
+  indice: EntradaIndiceReporte[]
+  totalOcurrencias: number
+  /** Texto completo con todos los códigos reemplazados por su forma normalizada. */
+  textoNormalizado: string
+}
+
+/**
+ * Detecta pozos en una línea con sus rangos `[inicio, fin)` y código normalizado.
+ * Evita confundir instalaciones comunes en reportes:
+ * - `EF-BA-17` (precedido por `EF-`)
+ * - `BA 1-02` / `BA 9-09` (múltiple de gas: 1 o 2 dígitos seguidos de `-dd` sin espacio)
+ */
+function detectarMatchesLinea(linea: string): { inicio: number; fin: number; codigo: string }[] {
+  const hits: { inicio: number; fin: number; codigo: string }[] = []
+
+  for (const m of linea.matchAll(RE_VL)) {
+    const inicio = m.index
+    const fin = inicio + m[0].length
+    const codigo = m[1].toUpperCase() + m[2] + (m[3] ? m[3].toUpperCase() : '')
+    hits.push({ inicio, fin, codigo })
+  }
+
+  for (const m of linea.matchAll(RE_BA)) {
+    const inicio = m.index
+    const fin = inicio + m[0].length
+    if (hits.some((h) => inicio >= h.inicio && inicio < h.fin)) continue
+    // Ignorar "EF-BA-17"
+    const antes = linea.slice(Math.max(0, inicio - 3), inicio).toUpperCase()
+    if (antes === 'EF-' || antes === 'EF ') continue
+    // Ignorar múltiples tipo "BA 1-02" (1-2 dígitos sin letra seguidos de "-dd" pegado)
+    const token = m[1]
+    const resto = linea.slice(fin)
+    if (/^\d{1,2}$/.test(token) && /^-\d{2}\b/.test(resto)) continue
+    hits.push({ inicio, fin, codigo: normalizarBA(token) })
+  }
+
+  hits.sort((a, b) => a.inicio - b.inicio)
+  return hits
+}
+
+/**
+ * Tokeniza un reporte libre conservando el texto íntegro línea por línea,
+ * normalizando cada mención de pozo y construyendo un índice de navegación.
+ */
+export function tokenizarReportePozos(texto: string): ResultadoTokenizarReporte {
+  const lineasCrudas = texto.split('\n')
+  const lineas: LineaTokenizadaReporte[] = []
+  const mapaIndice = new Map<string, EntradaIndiceReporte>()
+  const lineasNorm: string[] = []
+  let ocurrenciaIdx = 0
+
+  for (let i = 0; i < lineasCrudas.length; i++) {
+    const linea = lineasCrudas[i]
+    const matches = detectarMatchesLinea(linea)
+    if (matches.length === 0) {
+      lineas.push({ lineaIdx: i, tokens: [{ tipo: 'texto', texto: linea }] })
+      lineasNorm.push(linea)
+      continue
+    }
+
+    const tokens: TokenReporte[] = []
+    let cursor = 0
+    let normBuilder = ''
+
+    for (const m of matches) {
+      if (m.inicio > cursor) {
+        const frag = linea.slice(cursor, m.inicio)
+        tokens.push({ tipo: 'texto', texto: frag })
+        normBuilder += frag
+      }
+      const original = linea.slice(m.inicio, m.fin)
+      const occ = ocurrenciaIdx++
+      tokens.push({
+        tipo: 'pozo',
+        original,
+        codigo: m.codigo,
+        ocurrenciaIdx: occ,
+        lineaIdx: i,
+      })
+      normBuilder += m.codigo
+
+      let entrada = mapaIndice.get(m.codigo)
+      if (!entrada) {
+        const limpio = linea.trim().replace(/\s+/g, ' ')
+        entrada = {
+          codigo: m.codigo,
+          ocurrencias: [],
+          primeraLinea: i,
+          contexto: limpio.length > 60 ? `${limpio.slice(0, 57)}…` : limpio,
+        }
+        mapaIndice.set(m.codigo, entrada)
+      }
+      entrada.ocurrencias.push(occ)
+      cursor = m.fin
+    }
+
+    if (cursor < linea.length) {
+      const frag = linea.slice(cursor)
+      tokens.push({ tipo: 'texto', texto: frag })
+      normBuilder += frag
+    }
+
+    lineas.push({ lineaIdx: i, tokens })
+    lineasNorm.push(normBuilder)
+  }
+
+  return {
+    lineas,
+    indice: [...mapaIndice.values()],
+    totalOcurrencias: ocurrenciaIdx,
+    textoNormalizado: lineasNorm.join('\n'),
+  }
+}

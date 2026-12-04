@@ -7,6 +7,7 @@ import { useAuthStore } from '@/state/authStore'
 // Los modales solo se descargan al abrirlos por primera vez (chunks aparte).
 const ModalCoa = lazy(() => import('./ModalCoa').then((m) => ({ default: m.ModalCoa })))
 const ModalListaPozos = lazy(() => import('./ModalListaPozos').then((m) => ({ default: m.ModalListaPozos })))
+const ModalLectorReporte = lazy(() => import('./ModalLectorReporte').then((m) => ({ default: m.ModalLectorReporte })))
 import { PanelFiltros } from './PanelFiltros'
 import { HerramientaMenu } from './HerramientaMenu'
 import { CapturaMenu } from './CapturaMenu'
@@ -51,6 +52,7 @@ export function BarraHerramientas() {
   const [activo, setActivo] = useState(0)
   const [modalCoa, setModalCoa] = useState(false)
   const [modalLista, setModalLista] = useState(false)
+  const [modalLector, setModalLector] = useState(false)
   const [modalFiltros, setModalFiltros] = useState(false)
   const inputArchivo = useRef<HTMLInputElement>(null)
   const inputBusqueda = useRef<HTMLInputElement>(null)
@@ -264,6 +266,15 @@ export function BarraHerramientas() {
         📋 Lista
       </button>
 
+      <button
+        type="button"
+        className="bh-boton"
+        title="Abrir lector de reportes largos (normaliza pozos y crea un índice navegable)"
+        onClick={() => setModalLector(true)}
+      >
+        🔎 Lector
+      </button>
+
       {puedeEditar && (
         <button
           type="button"
@@ -312,6 +323,13 @@ export function BarraHerramientas() {
       createPortal(
         <Suspense fallback={null}>
           <ModalListaPozos onCerrar={() => setModalLista(false)} />
+        </Suspense>,
+        document.body,
+      )}
+    {modalLector &&
+      createPortal(
+        <Suspense fallback={null}>
+          <ModalLectorReporte onCerrar={() => setModalLector(false)} />
         </Suspense>,
         document.body,
       )}

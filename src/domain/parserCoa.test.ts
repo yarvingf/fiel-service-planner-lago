@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parsearMensajeCoa, extraerCodigosPozos } from './parserCoa'
+import { parsearMensajeCoa, extraerCodigosPozos, tokenizarReportePozos } from './parserCoa'
 
 // Casos portados de PozosA-C COA/test_parser.py y web/test.js (mismo comportamiento).
 const MENSAJE =
@@ -73,5 +73,22 @@ describe('extraerCodigosPozos (lista libre)', () => {
   it('deduplica conservando el orden y no detecta números sueltos', () => {
     const r = extraerCodigosPozos('BA 0050\n2644\nBA 0050 otra vez\n12345\n')
     expect(r).toEqual(['BA 0050'])
+  })
+})
+
+describe('tokenizarReportePozos (lector de reportes)', () => {
+  it('normaliza en línea, agrupa ocurrencias por pozo e ignora EF-BA-17 y múltiples BA 1-02', () => {
+    const txt = [
+      'En MGL BA 1-02 / EF-BA-17 se revisó ba-793 y VLG 3301A.',
+      'Segunda mención de BA 0793 con presión estable.',
+    ].join('\n')
+
+    const res = tokenizarReportePozos(txt)
+    expect(res.totalOcurrencias).toBe(3)
+    expect(res.indice.map((e) => ({ c: e.codigo, n: e.ocurrencias.length }))).toEqual([
+      { c: 'BA 0793', n: 2 },
+      { c: 'VLG3301A', n: 1 },
+    ])
+    expect(res.textoNormalizado).toContain('En MGL BA 1-02 / EF-BA-17 se revisó BA 0793 y VLG3301A.')
   })
 })
