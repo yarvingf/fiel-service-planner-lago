@@ -4,6 +4,7 @@ import type { Instalacion } from '@/domain/instalacion'
 import type { PozoCompletacion, PozoConCompletaciones } from '@/domain/pozo'
 import { ultimaVisitaPorPozo, type VisitaCampo } from '@/domain/visitaCampo'
 import { calcularIndicadores, type IndicadorPozo } from '@/domain/indicadores'
+import type { CierreCuadrillaGuardado, ClasificacionTnp, ItemPonderacion } from '@/domain/cierrePlan'
 import type { DiffUniverso, Universo } from './sincronizarUniverso'
 import type { Database } from './database.types'
 
@@ -20,6 +21,8 @@ type FilaVisita = Database['public']['Tables']['visitas_campo']['Row']
 type InsertVisita = Database['public']['Tables']['visitas_campo']['Insert']
 type FilaIndicador = Database['public']['Tables']['pozo_indicadores']['Row']
 type InsertIndicador = Database['public']['Tables']['pozo_indicadores']['Insert']
+type FilaCierreCuadrilla = Database['public']['Tables']['cierres_cuadrilla']['Row']
+type InsertCierreCuadrilla = Database['public']['Tables']['cierres_cuadrilla']['Insert']
 
 /** Una asignación ya traducida al modelo de la app (fecha en YYYY-MM-DD). */
 export interface AsignacionRemota {
@@ -716,4 +719,121 @@ export async function aplicarDiffUniverso(
     const { error } = await c.from('import_cambios').insert(tanda)
     if (error) throw traducirError(error)
   }
+}
+
+const STORAGE_KEY_CIERRES = 'lago:cierres-cuadrilla:v1'
+
+function leerCierresLocales(fecha: string): CierreCuadrillaGuardado[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_CIERRES)
+    if (!raw) return []
+    const mapa = JSON.parse(raw) as Record<string, CierreCuadrillaGuardado[]>
+    return mapa[fecha] ?? []
+  } catch {
+    return []
+  }
+}
+
+function escribirCierresLocales(fecha: string, items: readonly CierreCuadrillaGuardado[]): void {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_CIERRES)
+    const mapa = raw ? (JSON.parse(raw) as Record<string, CierreCuadrillaGuardado[]>) : {}
+    mapa[fecha] = [...items]
+    localStorage.setItem(STORAGE_KEY_CIERRES, JSON.stringify(mapa))
+  } catch {
+    // Ignorar errores de cuota en localStorage
+  }
+}
+
+function filaACierre(f: FilaCierreCuadrilla): CierreCuadrillaGuardado {
+  const pondsRaw = Array.isArray(f.ponderaciones) ? f.ponderaciones : []
+  const ponderaciones: ItemPonderacion[] = pondsRaw.map((p, idx) => ({
+    id: typeof p.id === 'string' ? p.id : `pond-${idx}`,
+    actividad: typeof p.actividad === 'string' ? p.actividad : '',
+    modo: p.modo === 'cuenta' ? 'cuenta' : 'directo',
+    real: typeof p.real === 'number' ? p.real : null,
+    plan: typeof p.plan === 'number' ? p.plan : null,
+    porcentaje: typeof p.porcentaje === 'number' ? p.porcentaje : 0,
+    pesoMax: typeof p.pesoMax === 'number' ? p.pesoMax : 100,
+  }))
+  const clasif = (
+    f.clasificacion === 'Lancha' || f.clasificacion === 'Mal tiempo' || f.clasificacion === 'Otros'
+      ? f.clasificacion
+      : ''
+  ) as ClasificacionTnp
+
+  return {
+    id: f.id,
+    fecha: f.fecha,
+    cuadrillaId: f.cuadrilla_id,
+    campo: f.campo,
+    numeroCuadrilla: f.numero_cuadrilla,
+    actividad: f.actividad,
+    plan: f.plan,
+    real: f.real,
+    ponderaciones,
+    tnpHoras: f.tnp_horas,
+    clasificacion: clasif,
+    observaciones: f.observaciones,
+  }
+}
+
+/**
+ * Carga los cierres guardados de una fecha desde Supabase (`cierres_cuadrilla`),
+ * con respaldo en `localStorage` si la migración 0013 aún no se ha aplicado.
+ */
+export async function listarCierresDia(fecha: string): Promise<CierreCuadrillaGuardado[]> {
+  if (!supabase) return leerCierresLocales(fecha)
+  const { data, error } = await supabase
+    .from('cierres_cuadrilla')
+    .select('*')
+    .eq('fecha', fecha)
+  if (error) {
+    return leerCierresLocales(fecha)
+  }
+  const remotos = (data ?? []).map(filaACierre)
+  if (remotos.length > 0) {
+    escribirCierresLocales(fecha, remotos)
+    return remotos
+  }
+  return leerCierresLocales(fecha)
+}
+
+/**
+ * Persiste los cierres del día por cuadrilla en Supabase (upsert por `id` = `fecha|cuadrilla_id`)
+ * y sincroniza el respaldo local. Devuelve `{ remota: true }` si guardó en Supabase
+ * o `{ remota: false }` si cayó al respaldo local (p.ej. migración 0013 pendiente).
+ */
+export async function guardarCierresDia(
+  fecha: string,
+  items: readonly CierreCuadrillaGuardado[],
+): Promise<{ remota: boolean }> {
+  escribirCierresLocales(fecha, items)
+  if (!supabase || items.length === 0) return { remota: false }
+  const filas: InsertCierreCuadrilla[] = items.map((it) => ({
+    id: `${it.fecha}|${it.cuadrillaId}`,
+    fecha: it.fecha,
+    cuadrilla_id: it.cuadrillaId,
+    campo: it.campo,
+    numero_cuadrilla: it.numeroCuadrilla,
+    actividad: it.actividad,
+    plan: Math.max(0, Math.trunc(it.plan)),
+    real: Math.max(0, Math.trunc(it.real)),
+    ponderaciones: it.ponderaciones.map((p) => ({
+      id: p.id,
+      actividad: p.actividad,
+      modo: p.modo,
+      real: p.real,
+      plan: p.plan,
+      porcentaje: p.porcentaje,
+      pesoMax: p.pesoMax,
+    })),
+    tnp_horas: Number.isFinite(it.tnpHoras) ? it.tnpHoras : 0,
+    clasificacion: it.clasificacion,
+    observaciones: it.observaciones,
+    actualizado_en: new Date().toISOString(),
+  }))
+  const { error } = await supabase.from('cierres_cuadrilla').upsert(filas, { onConflict: 'id' })
+  if (error) return { remota: false }
+  return { remota: true }
 }

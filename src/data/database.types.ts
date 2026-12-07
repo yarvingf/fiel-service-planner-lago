@@ -328,6 +328,48 @@ export interface Database {
           },
         ]
       }
+      cierres_cuadrilla: {
+        Row: {
+          id: string
+          fecha: string
+          cuadrilla_id: string
+          campo: string
+          numero_cuadrilla: string
+          actividad: string
+          plan: number
+          real: number
+          ponderaciones: Record<string, unknown>[]
+          tnp_horas: number
+          clasificacion: string
+          observaciones: string
+          actualizado_en: string
+        }
+        Insert: {
+          id: string
+          fecha: string
+          cuadrilla_id: string
+          campo?: string
+          numero_cuadrilla?: string
+          actividad?: string
+          plan?: number
+          real?: number
+          ponderaciones?: Record<string, unknown>[]
+          tnp_horas?: number
+          clasificacion?: string
+          observaciones?: string
+          actualizado_en?: string
+        }
+        Update: Partial<Database['public']['Tables']['cierres_cuadrilla']['Insert']>
+        Relationships: [
+          {
+            foreignKeyName: 'cierres_cuadrilla_cuadrilla_id_fkey'
+            columns: ['cuadrilla_id']
+            isOneToOne: false
+            referencedRelation: 'cuadrillas'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Views: Record<string, never>
     Functions: Record<string, never>
