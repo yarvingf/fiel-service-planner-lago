@@ -77,7 +77,7 @@ export function ModalLectorReporte({ onCerrar }: Props) {
   const [ordenIndice, setOrdenIndice] = useState<OrdenIndice>('aparicion')
   const [soloEnPlan, setSoloEnPlan] = useState(false)
   const [verPlanLateral, setVerPlanLateral] = useState(false)
-  const [vistaPrincipal, setVistaPrincipal] = useState<'lector' | 'cierre'>('lector')
+  const [cierreExpandido, setCierreExpandido] = useState(false)
   const [ocurrenciaActiva, setOcurrenciaActiva] = useState<number | null>(null)
   const [lineaActiva, setLineaActiva] = useState<number | null>(null)
   const [cursorPorPozo, setCursorPorPozo] = useState<Record<string, number>>({})
@@ -422,80 +422,58 @@ export function ModalLectorReporte({ onCerrar }: Props) {
   return (
     <div className="lr-fondo" onClick={onCerrar}>
       <div
-        className={`lr-modal${verPlanLateral || vistaPrincipal === 'cierre' ? ' lr-modal-con-plan' : ''}`}
+        className="lr-modal lr-modal-unificado"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="lr-cabecera">
           <div className="lr-titulo-bloque">
-            <div className="lr-tabs-principales" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={vistaPrincipal === 'lector'}
-                className={`lr-tab-principal${vistaPrincipal === 'lector' ? ' lr-tab-principal-activa' : ''}`}
-                onClick={() => setVistaPrincipal('lector')}
-              >
-                🔎 Lector de Reportes
-                {resultado.indice.length > 0 && (
-                  <span className="lr-tab-pill">{resultado.indice.length} pozos</span>
-                )}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={vistaPrincipal === 'cierre'}
-                className={`lr-tab-principal${vistaPrincipal === 'cierre' ? ' lr-tab-principal-activa' : ''}`}
-                onClick={() => setVistaPrincipal('cierre')}
-              >
-                📊 Formato de Cierre / Control
-                <span className="lr-tab-pill">{filasCierre.length} cuadrillas</span>
-              </button>
-            </div>
+            <span className="lr-titulo">🔎 Lector y Cierre · {formatearFecha(fecha)}</span>
+            {resultado.indice.length > 0 && (
+              <span className="lr-resumen-pill">
+                <b>{resultado.indice.length}</b> pozos en reporte · <b>{conteoEnPlan}</b>/{gruposPlanHoy.totalPozosPlan} del plan
+              </span>
+            )}
           </div>
           <div className="lr-cabecera-acciones">
-            {vistaPrincipal === 'lector' && (
+            <button
+              type="button"
+              className={`lr-btn${verPlanLateral ? ' lr-btn-activo' : ''}`}
+              onClick={() => setVerPlanLateral((v) => !v)}
+              title="Mostrar/ocultar lista de pozos del Plan del día a un lado"
+            >
+              📅 Pozos Plan ({gruposPlanHoy.totalPozosPlan})
+            </button>
+            {texto.trim() && (
               <>
                 <button
                   type="button"
-                  className={`lr-btn${verPlanLateral ? ' lr-btn-activo' : ''}`}
-                  onClick={() => setVerPlanLateral((v) => !v)}
-                  title="Mostrar/ocultar lista de pozos del Plan del día a un lado"
+                  className={`lr-btn${!modoEdicion ? ' lr-btn-activo' : ''}`}
+                  onClick={() => setModoEdicion((m) => !m)}
+                  title="Alternar entre editar el texto crudo o la vista de lectura resaltada"
                 >
-                  📅 Pozos del Plan ({gruposPlanHoy.totalPozosPlan})
+                  {modoEdicion ? '📖 Lectura' : '✎ Editar'}
                 </button>
-                {texto.trim() && (
-                  <>
-                    <button
-                      type="button"
-                      className={`lr-btn${!modoEdicion ? ' lr-btn-activo' : ''}`}
-                      onClick={() => setModoEdicion((m) => !m)}
-                      title="Alternar entre editar el texto crudo o la vista de lectura resaltada"
-                    >
-                      {modoEdicion ? '📖 Vista lectura' : '✎ Editar texto'}
-                    </button>
-                    <button
-                      type="button"
-                      className="lr-btn"
-                      onClick={() => void copiarTextoNormalizado()}
-                      title="Copia el reporte completo con todos los nombres de pozo ya normalizados"
-                    >
-                      {copiadoNorm ? '¡Copiado!' : '📋 Copiar normalizado'}
-                    </button>
-                    <button
-                      type="button"
-                      className="lr-btn"
-                      onClick={() => {
-                        setTexto('')
-                        setModoEdicion(true)
-                        setOcurrenciaActiva(null)
-                        setLineaActiva(null)
-                        setCursorPorPozo({})
-                      }}
-                    >
-                      Limpiar
-                    </button>
-                  </>
-                )}
+                <button
+                  type="button"
+                  className="lr-btn"
+                  onClick={() => void copiarTextoNormalizado()}
+                  title="Copia el reporte completo con todos los nombres de pozo ya normalizados"
+                >
+                  {copiadoNorm ? '¡Copiado!' : '📋 Copiar norm.'}
+                </button>
+                <button
+                  type="button"
+                  className="lr-btn"
+                  onClick={() => {
+                    setTexto('')
+                    setModoEdicion(true)
+                    setOcurrenciaActiva(null)
+                    setLineaActiva(null)
+                    setCursorPorPozo({})
+                  }}
+                >
+                  Limpiar
+                </button>
               </>
             )}
             <button type="button" className="lr-cerrar" onClick={onCerrar} aria-label="Cerrar">
@@ -504,8 +482,7 @@ export function ModalLectorReporte({ onCerrar }: Props) {
           </div>
         </div>
 
-        {vistaPrincipal === 'lector' && (
-        <div className={`lr-cuerpo${verPlanLateral ? ' lr-cuerpo-con-plan' : ''}`}>
+        <div className={`lr-cuerpo${verPlanLateral ? ' lr-cuerpo-con-plan' : ''}${cierreExpandido ? ' lr-cuerpo-compacto' : ''}`}>
           {/* Columna izquierda: editor o visor del reporte con pozos resaltados */}
           <div className="lr-panel-texto">
             {modoEdicion ? (
@@ -867,35 +844,41 @@ export function ModalLectorReporte({ onCerrar }: Props) {
             </aside>
           )}
         </div>
-        )}
 
-        {/* Vista de alto completo: Formato de Plan / Cierre por cuadrilla (11 columnas) */}
-        {vistaPrincipal === 'cierre' && (
-          <div className="lr-cierre-panel">
-            <div className="lr-cierre-barra">
-              <div className="lr-cierre-titulo-grupo">
-                <span className="lr-cierre-titulo">
-                  Formato de Control / Cierre del Plan · {formatearFechaBarra(fecha)}
-                </span>
-                <div className="lr-tnp-switch" title="Unidad de edición para la columna TNP">
-                  <span>TNP en:</span>
-                  <button
-                    type="button"
-                    className={unidadTnp === 'hrs' ? 'lr-tnp-activo' : ''}
-                    onClick={() => setUnidadTnp('hrs')}
-                  >
-                    Hrs
-                  </button>
-                  <button
-                    type="button"
-                    className={unidadTnp === 'min' ? 'lr-tnp-activo' : ''}
-                    onClick={() => setUnidadTnp('min')}
-                  >
-                    Min
-                  </button>
-                </div>
-                {msgCierre && <span className="lr-cierre-msg">{msgCierre}</span>}
+        {/* Sección inferior compacta siempre visible: Formato de Plan / Cierre por cuadrilla */}
+        <div className={`lr-cierre-panel${cierreExpandido ? ' lr-cierre-panel-expandido' : ''}`}>
+          <div className="lr-cierre-barra">
+            <div className="lr-cierre-titulo-grupo">
+              <button
+                type="button"
+                className="lr-btn-altura"
+                onClick={() => setCierreExpandido((v) => !v)}
+                title={cierreExpandido ? 'Restaurar tamaño equilibrado' : 'Ampliar altura de la tabla de cierre'}
+              >
+                {cierreExpandido ? '⤡' : '⤢'}
+              </button>
+              <span className="lr-cierre-titulo">
+                Cierre del Plan · {formatearFechaBarra(fecha)}
+              </span>
+              <div className="lr-tnp-switch" title="Unidad de edición para la columna TNP">
+                <span>TNP:</span>
+                <button
+                  type="button"
+                  className={unidadTnp === 'hrs' ? 'lr-tnp-activo' : ''}
+                  onClick={() => setUnidadTnp('hrs')}
+                >
+                  Hrs
+                </button>
+                <button
+                  type="button"
+                  className={unidadTnp === 'min' ? 'lr-tnp-activo' : ''}
+                  onClick={() => setUnidadTnp('min')}
+                >
+                  Min
+                </button>
               </div>
+              {msgCierre && <span className="lr-cierre-msg">{msgCierre}</span>}
+            </div>
 
               <div className="lr-cierre-acciones">
                 {puedeEditar && sugerenciasTnpPorCuadrilla.size > 0 && (
@@ -1178,7 +1161,6 @@ export function ModalLectorReporte({ onCerrar }: Props) {
               </div>
             )}
           </div>
-        )}
 
         {/* Sub-modal editor de Ponderación por cuadrilla */}
         {filaPondActiva && (
@@ -1218,8 +1200,7 @@ export function ModalLectorReporte({ onCerrar }: Props) {
             entradaReportePorPozoId={entradaReportePorPozoId}
             onSaltarAReporte={(entrada) => {
               setCuadrillaViendoDesglose(null)
-              setVistaPrincipal('lector')
-              requestAnimationFrame(() => alClicIndice(entrada))
+              alClicIndice(entrada)
             }}
             onReprogramado={(n, fechaDest) => {
               setCuadrillaViendoDesglose(null)
