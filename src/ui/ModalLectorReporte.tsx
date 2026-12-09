@@ -420,7 +420,7 @@ export function ModalLectorReporte({ onCerrar }: Props) {
     : null
 
   return (
-    <div className="lr-fondo" onClick={onCerrar}>
+    <div className="lr-fondo">
       <div
         className="lr-modal lr-modal-unificado"
         onClick={(e) => e.stopPropagation()}
@@ -1289,7 +1289,7 @@ function EditorPonderacionModal({
   }
 
   return (
-    <div className="lr-pond-fondo" onClick={onCerrar}>
+    <div className="lr-pond-fondo">
       <div className="lr-pond-modal" onClick={(e) => e.stopPropagation()}>
         <div className="lr-pond-cabecera">
           <div>
@@ -1641,7 +1641,7 @@ function DesgloseCumplimientoModal({
   }
 
   return (
-    <div className="lr-pond-fondo" onClick={onCerrar}>
+    <div className="lr-pond-fondo">
       <div className="lr-pond-modal lr-desglose-modal" onClick={(e) => e.stopPropagation()}>
         <div className="lr-pond-cabecera">
           <div>

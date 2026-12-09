@@ -95,7 +95,7 @@ export function FiltroMultiSelect({ etiqueta, opciones, seleccion, onChange, gru
         {resumen} ▾
       </button>
       {abierto && createPortal(
-        <div className="fms-fondo" onClick={() => setAbierto(false)}>
+        <div className="fms-fondo">
           <div className="fms-modal" onClick={(e) => e.stopPropagation()}>
             <div className="fms-modal-titulo">
               {etiqueta}

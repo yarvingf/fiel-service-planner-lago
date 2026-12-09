@@ -163,7 +163,7 @@ export function PanelCuadrillas({ abierto, onCerrar }: Props) {
   )
 
   return (
-    <div className="pc-fondo" onClick={onCerrar}>
+    <div className="pc-fondo">
       <div className="pc-modal" onClick={(e) => e.stopPropagation()}>
         <div className="pc-titulo">
           Cuadrillas

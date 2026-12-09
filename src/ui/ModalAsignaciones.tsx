@@ -249,7 +249,7 @@ export function ModalAsignaciones({ abierto, onCerrar }: Props) {
   // Portal a body: el panel padre tiene overflow/z-index propios y el modal
   // quedaría atrapado en su contexto de apilado (tapado por otras capas).
   return createPortal(
-    <div className="ma-fondo" onClick={() => void cerrar()}>
+    <div className="ma-fondo">
       <div className="ma-modal" onClick={(e) => e.stopPropagation()}>
         <div className="ma-titulo">
           Asignaciones · {formatearFecha(fecha)}
@@ -475,7 +475,7 @@ export function ModalAsignaciones({ abierto, onCerrar }: Props) {
         </div>
 
         {modalWhatsApp && (
-          <div className="ma-wa-fondo" onClick={() => setModalWhatsApp(false)}>
+          <div className="ma-wa-fondo">
             <div className="ma-wa-modal" onClick={(e) => e.stopPropagation()}>
               <div className="ma-wa-titulo">
                 Agrupación de Mensaje por...

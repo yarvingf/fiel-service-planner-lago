@@ -87,7 +87,7 @@ export function ModalCoa({ onCerrar }: Props) {
   }
 
   return (
-    <div className="mc-fondo" onClick={onCerrar}>
+    <div className="mc-fondo">
       <div className="mc-modal" onClick={(e) => e.stopPropagation()}>
         <div className="mc-titulo">
           Estatus COA — mensaje operativo

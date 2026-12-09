@@ -96,10 +96,11 @@ export function PanelAsignacion() {
       </div>
 
       {asignacionPendiente && (
-        <div className="pa-modal-fondo" onClick={cancelarAsignacionPendiente}>
+        <div className="pa-modal-fondo">
           <div className="pa-modal" onClick={(e) => e.stopPropagation()}>
             <div className="pa-modal-titulo">
               {asignacionPendiente.conflictos.length} ya asignados a otra cuadrilla el {formatearFecha(fecha)}
+              <button type="button" className="pa-modal-cerrar" onClick={cancelarAsignacionPendiente} aria-label="Cerrar">×</button>
             </div>
             <div className="pa-modal-acciones-grupo">
               <button type="button" onClick={() => resolverTodos('reasignar')}>

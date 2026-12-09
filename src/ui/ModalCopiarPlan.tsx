@@ -117,7 +117,7 @@ export function ModalCopiarPlan({ onCerrar }: Props) {
   }
 
   return (
-    <div className="pa-modal-fondo" onClick={onCerrar}>
+    <div className="pa-modal-fondo">
       <div className="pa-modal" onClick={(e) => e.stopPropagation()}>
         <div className="pa-modal-titulo">
           Copiar plan como plantilla
