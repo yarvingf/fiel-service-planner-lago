@@ -170,11 +170,59 @@ function desdeDelPeriodo(periodo: PeriodoIndicador, hoy: Date, desde: string | n
   }
 }
 
+interface IndiceIndicadoresMemo {
+  /** Lista de (pozoId, ultimaFechaMs) por cada tipo de indicador — 1 entrada por pozo único. */
+  ultimosPorTipo: Map<Indicador, { pozoId: string; fechaMs: number }[]>
+  /** Búsqueda O(1) de la última fecha (ms) para `${pozoId}|${indicador}`. */
+  ultimaPorPozoYTipo: Map<string, number>
+  /** Caché de consultas `pozosConIndicador` por firma de argumentos. */
+  cacheConsultas: Map<string, Set<string>>
+}
+
+const cacheIndices = new WeakMap<readonly IndicadorPozo[], IndiceIndicadoresMemo>()
+
+function obtenerIndiceIndicadores(indicadores: readonly IndicadorPozo[]): IndiceIndicadoresMemo {
+  const existente = cacheIndices.get(indicadores)
+  if (existente) return existente
+
+  const ultimaPorPozoYTipo = new Map<string, number>()
+  for (const i of indicadores) {
+    const ms = Date.parse(`${i.fecha}T00:00:00Z`)
+    if (Number.isNaN(ms)) continue
+    const k = `${i.pozoId}|${i.indicador}`
+    const prev = ultimaPorPozoYTipo.get(k)
+    if (prev === undefined || ms > prev) {
+      ultimaPorPozoYTipo.set(k, ms)
+    }
+  }
+
+  const ultimosPorTipo = new Map<Indicador, { pozoId: string; fechaMs: number }[]>()
+  for (const [k, fechaMs] of ultimaPorPozoYTipo.entries()) {
+    const sep = k.lastIndexOf('|')
+    const pozoId = k.slice(0, sep)
+    const ind = k.slice(sep + 1) as Indicador
+    let arr = ultimosPorTipo.get(ind)
+    if (!arr) ultimosPorTipo.set(ind, (arr = []))
+    arr.push({ pozoId, fechaMs })
+  }
+
+  const creado: IndiceIndicadoresMemo = {
+    ultimosPorTipo,
+    ultimaPorPozoYTipo,
+    cacheConsultas: new Map(),
+  }
+  cacheIndices.set(indicadores, creado)
+  return creado
+}
+
 /**
  * Set de pozo_ids que tienen ALGUNO de los indicadores elegidos dentro del
  * periodo. null = sin filtro de indicadores (no se eligió ninguno).
- * Comparte el patrón de `idsAsignadosHoy`: un Set JS que se traduce a una
- * lista literal 'in' en la expresión del mapa.
+ *
+ * Optimizado con índice pre-agrupado por (pozo, indicador) y caché por
+ * referencia de `indicadores`: `MapaBase`, `PanelFiltros` y `resaltado.ts`
+ * (hover en el mapa) comparten el mismo `Set<string>` en O(1) sin re-escanear
+ * las miles de filas en cada cambio de otro filtro o movimiento del mouse.
  */
 export function pozosConIndicador(
   indicadores: readonly IndicadorPozo[],
@@ -183,14 +231,25 @@ export function pozosConIndicador(
   opciones: OpcionesIndicador = {},
 ): Set<string> | null {
   if (tipos.length === 0) return null
-  const desde = desdeDelPeriodo(periodo, opciones.hoy ?? new Date(), opciones.desde)
-  const elegidos = new Set<string>(tipos)
+  const hoy = opciones.hoy ?? new Date()
+  const desde = desdeDelPeriodo(periodo, hoy, opciones.desde)
+  const indice = obtenerIndiceIndicadores(indicadores)
+
+  const claveCache = `${[...tipos].sort().join(',')}|${periodo}|${opciones.desde ?? ''}|${
+    opciones.hoy ? hoy.getTime() : hoy.toISOString().slice(0, 10)
+  }`
+  const enCache = indice.cacheConsultas.get(claveCache)
+  if (enCache) return enCache
+
   const out = new Set<string>()
-  for (const i of indicadores) {
-    if (!elegidos.has(i.indicador)) continue
-    if (new Date(`${i.fecha}T00:00:00Z`).getTime() < desde) continue
-    out.add(i.pozoId)
+  for (const tipo of tipos) {
+    const lista = indice.ultimosPorTipo.get(tipo)
+    if (!lista) continue
+    for (const item of lista) {
+      if (item.fechaMs >= desde) out.add(item.pozoId)
+    }
   }
+  indice.cacheConsultas.set(claveCache, out)
   return out
 }
 
@@ -207,7 +266,7 @@ export interface DefaultsChecklist {
 
 /**
  * Checklist por defecto al asignar un pozo, derivado de sus indicadores
- * recientes (≤30 días):
+ * recientes (≤30 días) en O(1) usando el índice pre-calculado:
  * - requiereManometro: Sí solo si NO tiene registro manométrico reciente.
  * - requiereNivel: Sí solo si NO tiene nivel medido reciente.
  * - validarAjuste: siempre No por defecto (se marca a mano).
@@ -218,13 +277,11 @@ export function defaultsChecklistAsignacion(
   hoy = new Date(),
 ): DefaultsChecklist {
   const desde = hoy.getTime() - DIAS_INDICADOR_RECIENTE * ES_HOY_MS
-  const reciente = (ind: Indicador) =>
-    indicadores.some(
-      (i) =>
-        i.pozoId === pozoId &&
-        i.indicador === ind &&
-        new Date(`${i.fecha}T00:00:00Z`).getTime() >= desde,
-    )
+  const indice = obtenerIndiceIndicadores(indicadores)
+  const reciente = (ind: Indicador) => {
+    const ultima = indice.ultimaPorPozoYTipo.get(`${pozoId}|${ind}`)
+    return ultima !== undefined && ultima >= desde
+  }
   return {
     validarAjuste: false,
     requiereManometro: !reciente('registro_manometrico'),
