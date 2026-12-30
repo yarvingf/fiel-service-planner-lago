@@ -4,6 +4,7 @@ import {
   calcularPorcentajeCierre,
   clasificarLineaTnp,
   construirFilasCierreDia,
+  construirFilasCierreRango,
   crearPonderacionesDesdePlan,
   detectarSugerenciasTnpEnReporte,
   extraerHorasDeLinea,
@@ -204,5 +205,37 @@ describe('cierrePlan', () => {
     expect(sintetizarCadenasActividad(trasQuitarMuestra.map((i) => i.actividad))).toBe(
       'Toma de Parámetros',
     )
+  })
+
+  it('consolida un rango de fechas ordenando cronológicamente y combinando cierres guardados con asignaciones del plan', () => {
+    const cuadrillas = [cuad('c1', 'BL #1'), cuad('c2', 'CT #2')]
+    const asignaciones = [
+      asig({ id: 'a1', fecha: '2026-11-30', cuadrillaId: 'c1', actividad: 'Medición' }),
+      asig({ id: 'a2', fecha: '2026-11-29', cuadrillaId: 'c2', actividad: 'Nivel' }),
+    ]
+    const cierres = [
+      {
+        id: '2026-11-30|c1',
+        fecha: '2026-11-30',
+        cuadrillaId: 'c1',
+        campo: 'Bachaquero Lago',
+        numeroCuadrilla: '1',
+        actividad: 'Medición',
+        plan: 10,
+        real: 8,
+        ponderaciones: [],
+        tnpHoras: 1,
+        clasificacion: 'Lancha' as const,
+        observaciones: 'Demora combustible',
+      },
+    ]
+
+    const consolidado = construirFilasCierreRango(cuadrillas, asignaciones, cierres, new Map())
+    expect(consolidado).toHaveLength(2)
+    expect(consolidado[0].fecha).toBe('2026-11-29')
+    expect(consolidado[0].cuadrillaId).toBe('c2')
+    expect(consolidado[0].plan).toBe(1)
+    expect(consolidado[1].fecha).toBe('2026-11-30')
+    expect(consolidado[1].real).toBe(8)
   })
 })

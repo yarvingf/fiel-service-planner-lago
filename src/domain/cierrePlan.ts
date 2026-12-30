@@ -423,6 +423,48 @@ export function construirFilasCierreDia(
 }
 
 /**
+ * Construye todas las filas de cierre consolidadas para un rango de fechas `[desde, hasta]`,
+ * combinando para cada fecha con actividad tanto los cierres ya guardados como
+ * las asignaciones del Plan de ese día.
+ */
+export function construirFilasCierreRango(
+  cuadrillas: readonly Cuadrilla[],
+  asignacionesRango: readonly AsignacionRec[],
+  cierresRango: readonly CierreCuadrillaGuardado[],
+  detalleDe: ReadonlyMap<string, DetalleObjetivo>,
+): FilaCierreCuadrilla[] {
+  const fechasSet = new Set<string>()
+  for (const a of asignacionesRango) {
+    if (a.objetivoId.startsWith('pozo|')) fechasSet.add(a.fecha)
+  }
+  for (const c of cierresRango) {
+    fechasSet.add(c.fecha)
+  }
+
+  const fechasOrdenadas = [...fechasSet].sort((a, b) => a.localeCompare(b))
+  const out: FilaCierreCuadrilla[] = []
+
+  for (const f of fechasOrdenadas) {
+    const asigsDia = asignacionesRango.filter((a) => a.fecha === f)
+    const cierresDia = new Map<string, CierreCuadrillaGuardado>()
+    for (const c of cierresRango) {
+      if (c.fecha === f) cierresDia.set(c.cuadrillaId, c)
+    }
+    const filasDia = construirFilasCierreDia(
+      f,
+      cuadrillas,
+      asigsDia,
+      detalleDe,
+      new Set(),
+      cierresDia,
+    )
+    out.push(...filasDia)
+  }
+
+  return out
+}
+
+/**
  * Genera texto TSV (separado por tabulaciones) con las 11 columnas exactas para
  * pegar directamente en Excel respetando saltos de línea dentro de Ponderación.
  */

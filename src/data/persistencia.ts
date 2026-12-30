@@ -141,6 +141,28 @@ export async function listarAsignaciones(fecha: string): Promise<AsignacionRemot
 }
 
 /**
+ * Lista todas las asignaciones comprendidas en el intervalo `[desde, hasta]`
+ * (ambos `YYYY-MM-DD` inclusive), ordenadas por fecha y creación.
+ */
+export async function listarAsignacionesRango(
+  desde: string,
+  hasta: string,
+): Promise<AsignacionRemota[]> {
+  if (!supabase) return []
+  const filas = await obtenerTodo<FilaAsignacion>((d, h) =>
+    supabase!
+      .from('asignaciones')
+      .select('*', { count: 'exact' })
+      .gte('fecha', desde)
+      .lte('fecha', hasta)
+      .order('fecha', { ascending: true })
+      .order('creado_en', { ascending: true })
+      .range(d, h),
+  )
+  return filas.map(filaAAsignacion)
+}
+
+/**
  * Inserta o reasigna: el índice único (fecha, objetivo_id) hace que un segundo
  * upsert del mismo objetivo actualice cuadrilla_id en vez de duplicar.
  * Devuelve las filas escritas (con su id real) para poblar el estado local.
@@ -778,10 +800,46 @@ function filaACierre(f: FilaCierreCuadrilla): CierreCuadrillaGuardado {
   }
 }
 
+function leerCierresLocalesRango(desde: string, hasta: string): CierreCuadrillaGuardado[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_CIERRES)
+    if (!raw) return []
+    const mapa = JSON.parse(raw) as Record<string, CierreCuadrillaGuardado[]>
+    const out: CierreCuadrillaGuardado[] = []
+    for (const [f, items] of Object.entries(mapa)) {
+      if (f >= desde && f <= hasta && Array.isArray(items)) {
+        out.push(...items)
+      }
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
 /**
- * Carga los cierres guardados de una fecha desde Supabase (`cierres_cuadrilla`),
- * con respaldo en `localStorage` si la migración 0013 aún no se ha aplicado.
+ * Carga todos los cierres guardados en el intervalo `[desde, hasta]` desde
+ * Supabase (`cierres_cuadrilla`) combinándolos con el respaldo local.
  */
+export async function listarCierresRango(
+  desde: string,
+  hasta: string,
+): Promise<CierreCuadrillaGuardado[]> {
+  const locales = leerCierresLocalesRango(desde, hasta)
+  if (!supabase) return locales
+  const { data, error } = await supabase
+    .from('cierres_cuadrilla')
+    .select('*')
+    .gte('fecha', desde)
+    .lte('fecha', hasta)
+    .order('fecha', { ascending: true })
+  if (error) return locales
+  const remotos = (data ?? []).map(filaACierre)
+  const porId = new Map<string, CierreCuadrillaGuardado>()
+  for (const l of locales) porId.set(`${l.fecha}|${l.cuadrillaId}`, l)
+  for (const r of remotos) porId.set(`${r.fecha}|${r.cuadrillaId}`, r)
+  return [...porId.values()].sort((a, b) => a.fecha.localeCompare(b.fecha))
+}
 export async function listarCierresDia(fecha: string): Promise<CierreCuadrillaGuardado[]> {
   if (!supabase) return leerCierresLocales(fecha)
   const { data, error } = await supabase

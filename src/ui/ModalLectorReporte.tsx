@@ -30,6 +30,7 @@ import {
 } from '@/domain/cierrePlan'
 import { copiarAsignaciones, guardarCierresDia, listarCierresDia } from '@/data/persistencia'
 import { exportarCierreExcel } from '@/data/exportarCierreExcel'
+import { ModalExportarRango } from './ModalExportarRango'
 import { COLORES_ESTATUS } from '@/map/capasMarcadores'
 import { mapaInstancia } from '@/map/mapaInstancia'
 import './ModalLectorReporte.css'
@@ -93,6 +94,7 @@ export function ModalLectorReporte({ onCerrar }: Props) {
   )
   const [cuadrillaEditandoPond, setCuadrillaEditandoPond] = useState<string | null>(null)
   const [cuadrillaViendoDesglose, setCuadrillaViendoDesglose] = useState<string | null>(null)
+  const [modalRangoAbierto, setModalRangoAbierto] = useState(false)
   const [unidadTnp, setUnidadTnp] = useState<'hrs' | 'min'>('hrs')
   const [guardandoCierre, setGuardandoCierre] = useState(false)
   const [msgCierre, setMsgCierre] = useState('')
@@ -914,9 +916,17 @@ export function ModalLectorReporte({ onCerrar }: Props) {
                   className="lr-btn"
                   disabled={filasCierre.length === 0}
                   onClick={() => void exportarCierreExcel(fecha, filasCierre)}
-                  title="Descarga el archivo .xlsx con la tabla formateada"
+                  title="Descarga el archivo .xlsx del día actual"
                 >
                   📥 Exportar .xlsx
+                </button>
+                <button
+                  type="button"
+                  className="lr-btn"
+                  onClick={() => setModalRangoAbierto(true)}
+                  title="Exportar o copiar Cierre y Planes consolidados por rango de fechas"
+                >
+                  📆 Consolidado Rango
                 </button>
                 {puedeEditar && (
                   <button
@@ -1208,6 +1218,14 @@ export function ModalLectorReporte({ onCerrar }: Props) {
               setTimeout(() => setMsgCierre(''), 3500)
             }}
             onCerrar={() => setCuadrillaViendoDesglose(null)}
+          />
+        )}
+
+        {modalRangoAbierto && (
+          <ModalExportarRango
+            fechaReferencia={fecha}
+            tipoInicial="consolidado"
+            onCerrar={() => setModalRangoAbierto(false)}
           />
         )}
       </div>

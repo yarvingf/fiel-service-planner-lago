@@ -9,6 +9,7 @@ import { formatearFecha } from '@/domain/fecha'
 import { exportarPlanExcel } from '@/data/exportarPlanExcel'
 import { construirMensajeWhatsApp, type ModoAgrupacionWhatsApp } from '@/data/mensajeWhatsApp'
 import { TablaAsignaciones } from './TablaAsignaciones'
+import { ModalExportarRango } from './ModalExportarRango'
 import type { CamposAsignacion } from '@/data/persistencia'
 import { mapaInstancia } from '@/map/mapaInstancia'
 import './ModalAsignaciones.css'
@@ -59,6 +60,7 @@ export function ModalAsignaciones({ abierto, onCerrar }: Props) {
   const [exportando, setExportando] = useState(false)
   const [copiado, setCopiado] = useState(false)
   const [modalWhatsApp, setModalWhatsApp] = useState(false)
+  const [modalRango, setModalRango] = useState(false)
   const [modoWhatsApp, setModoWhatsApp] = useState<ModoAgrupacionWhatsApp>('todos')
 
   /**
@@ -460,6 +462,14 @@ export function ModalAsignaciones({ abierto, onCerrar }: Props) {
           >
             {exportando ? 'Exportando…' : 'Exportar Excel'}
           </button>
+          <button
+            type="button"
+            className="ma-whatsapp"
+            title="Exportar Planes y Cierre consolidados por rango de fechas"
+            onClick={() => setModalRango(true)}
+          >
+            📆 Consolidado Rango
+          </button>
           {pendientes.size > 0 && (
             <button
               type="button"
@@ -533,6 +543,14 @@ export function ModalAsignaciones({ abierto, onCerrar }: Props) {
               </div>
             </div>
           </div>
+        )}
+
+        {modalRango && (
+          <ModalExportarRango
+            fechaReferencia={fecha}
+            tipoInicial="consolidado"
+            onCerrar={() => setModalRango(false)}
+          />
         )}
 
         <datalist id="ma-actividades">
